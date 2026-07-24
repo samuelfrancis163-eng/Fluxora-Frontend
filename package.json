@@ -14,6 +14,8 @@
     "format": "prettier \"src/**/*.{ts,tsx,css}\" \"*.{js,json,md}\" --write",
     "format:check": "prettier eslint.config.js .prettierrc package.json --check",
     "test": "vitest run",
+    "generate:sdk:python": "node scripts/generate-sdk-python.mjs",
+    "check:sdk:python": "node scripts/generate-sdk-python.mjs --check",
     "test:e2e": "playwright test --project=chromium --project=firefox",
     "test:e2e:full": "PLAYWRIGHT_WEBKIT=1 playwright test",
     "test:a11y": "playwright test accessibility",

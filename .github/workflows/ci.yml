@@ -31,6 +31,9 @@ jobs:
       - name: Build (type-check + bundle)
         run: npm run build
 
+      - name: Python SDK Drift Check
+        run: npm run check:sdk:python
+
       - name: Test
         run: npm run test
 

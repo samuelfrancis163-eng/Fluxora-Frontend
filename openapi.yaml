@@ -1,0 +1,475 @@
+openapi: 3.0.3
+info:
+  title: Fluxora Stream & Webhook API
+  description: OpenAPI specification for Fluxora payment streams and webhook integration services.
+  version: 1.0.0
+servers:
+  - url: https://api.fluxora.io/v1
+    description: Production API Server
+paths:
+  /streams:
+    get:
+      summary: List payment streams
+      description: Retrieve a paginated list of payment streams matching query filters.
+      operationId: listStreams
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/DirectionParam'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, completed, cancelled, paused]
+          description: Filter streams by status
+      responses:
+        '200':
+          description: A paginated list of streams
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StreamListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    post:
+      summary: Create a new stream
+      description: Create a real-time token payment stream to a recipient address.
+      operationId: createStream
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStreamRequest'
+      responses:
+        '201':
+          description: Stream successfully created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stream'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /streams/{id}:
+    get:
+      summary: Get stream details
+      description: Fetch full details for a single stream by ID.
+      operationId: getStream
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Stream unique identifier
+      responses:
+        '200':
+          description: Stream details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stream'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /streams/{id}/cancel:
+    post:
+      summary: Cancel a stream
+      description: Stop an active payment stream and refund remaining unaccrued tokens.
+      operationId: cancelStream
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      responses:
+        '200':
+          description: Stream successfully cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stream'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /streams/{id}/withdraw:
+    post:
+      summary: Withdraw accrued funds from stream
+      description: Withdraw available accrued tokens from an active stream.
+      operationId: withdrawStream
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: string
+                  description: Optional partial withdrawal amount. Omit for full accrued amount.
+      responses:
+        '200':
+          description: Withdrawal response details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stream_id:
+                    type: string
+                  amount_withdrawn:
+                    type: string
+                  tx_hash:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+
+  /webhooks:
+    get:
+      summary: List registered webhooks
+      description: Retrieve all registered webhook endpoints.
+      operationId: listWebhooks
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: List of webhooks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookListResponse'
+
+    post:
+      summary: Register a webhook
+      description: Register a new HTTP endpoint for receiving stream events.
+      operationId: createWebhook
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWebhookRequest'
+      responses:
+        '201':
+          description: Webhook registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+
+  /webhooks/{id}:
+    get:
+      summary: Get webhook details
+      operationId: getWebhook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Webhook record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+    delete:
+      summary: Delete a webhook endpoint
+      operationId: deleteWebhook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Webhook deleted successfully
+
+  /webhooks/verify:
+    post:
+      summary: Verify webhook payload signature
+      operationId: verifyWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyWebhookRequest'
+      responses:
+        '200':
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyWebhookResponse'
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    BearerAuth:
+      type: http
+      scheme: bearer
+
+  parameters:
+    CursorParam:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Opaque pagination cursor string for fetching subsequent results.
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 100
+      description: Maximum number of items to return per page.
+    DirectionParam:
+      name: direction
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [next, prev]
+        default: next
+      description: Pagination page traversal direction.
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: Unique UUID key to prevent duplicate request execution.
+
+  responses:
+    BadRequestError:
+      description: Invalid request parameters or payload
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    UnauthorizedError:
+      description: Invalid or missing API key / authorization header
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFoundError:
+      description: Requested resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ConflictError:
+      description: Resource conflict or duplicate idempotency key execution
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    PaginationMeta:
+      type: object
+      required:
+        - has_next
+        - has_prev
+      properties:
+        next_cursor:
+          type: string
+          nullable: true
+        prev_cursor:
+          type: string
+          nullable: true
+        has_next:
+          type: boolean
+        has_prev:
+          type: boolean
+        total_count:
+          type: integer
+          nullable: true
+
+    Stream:
+      type: object
+      required:
+        - id
+        - sender
+        - recipient
+        - amount
+        - token_symbol
+        - status
+        - start_time
+        - end_time
+      properties:
+        id:
+          type: string
+        sender:
+          type: string
+        recipient:
+          type: string
+        amount:
+          type: string
+        token_symbol:
+          type: string
+        status:
+          type: string
+          enum: [active, completed, cancelled, paused]
+        start_time:
+          type: integer
+        end_time:
+          type: integer
+        withdrawn_amount:
+          type: string
+        created_at:
+          type: string
+        title:
+          type: string
+
+    CreateStreamRequest:
+      type: object
+      required:
+        - recipient
+        - amount
+        - token_symbol
+        - duration_seconds
+      properties:
+        recipient:
+          type: string
+        amount:
+          type: string
+        token_symbol:
+          type: string
+        duration_seconds:
+          type: integer
+        title:
+          type: string
+
+    StreamListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Stream'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    Webhook:
+      type: object
+      required:
+        - id
+        - url
+        - events
+        - is_active
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+        events:
+          type: array
+          items:
+            type: string
+        is_active:
+          type: boolean
+        secret:
+          type: string
+        created_at:
+          type: string
+
+    CreateWebhookRequest:
+      type: object
+      required:
+        - url
+        - events
+      properties:
+        url:
+          type: string
+        events:
+          type: array
+          items:
+            type: string
+
+    WebhookListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Webhook'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    VerifyWebhookRequest:
+      type: object
+      required:
+        - payload
+        - signature
+        - secret
+      properties:
+        payload:
+          type: string
+        signature:
+          type: string
+        secret:
+          type: string
+
+    VerifyWebhookResponse:
+      type: object
+      required:
+        - valid
+      properties:
+        valid:
+          type: boolean
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
